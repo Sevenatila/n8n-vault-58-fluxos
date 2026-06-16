@@ -25,16 +25,30 @@
   .card-name { flex: 1; font-size: 0.82rem; color: #c0d8e8; letter-spacing: 0.5px; }
   .card-arrow { color: #00d4ff; font-size: 0.9rem; transition: transform 0.2s; }
   .card.open .card-arrow { transform: rotate(90deg); }
-  .card-body { display: none; border-top: 1px solid #0a3040; padding: 16px 20px; background: #040810; }
-  .card.open .card-body { display: block; }
-  .actions { display: flex; gap: 10px; margin-bottom: 12px; }
   .btn { font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; padding: 6px 14px; border: 1px solid #00d4ff; background: transparent; color: #00d4ff; cursor: pointer; letter-spacing: 1px; transition: all 0.15s; }
   .btn:hover { background: #00d4ff; color: #060b10; }
   .btn.copied { border-color: #00ff88; color: #00ff88; }
   .btn.copied:hover { background: #00ff88; color: #060b10; }
-  pre { background: #020508; border: 1px solid #0a3040; color: #00d4ff; font-family: 'Share Tech Mono', monospace; font-size: 0.68rem; line-height: 1.6; padding: 14px; overflow-x: auto; max-height: 320px; white-space: pre; }
   footer { display: flex; justify-content: space-between; padding: 20px 48px; margin-top: 1px; border-top: 1px solid #0a3040; font-size: 0.6rem; color: #3a7a99; letter-spacing: 2px; }
   body::after { content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px); pointer-events: none; z-index: 9999; }
+  .search-wrap { padding: 20px 48px 0; }
+  .search-box { display: flex; align-items: center; gap: 12px; background: #040810; border: 1px solid #0a3040; padding: 10px 16px; }
+  .search-box:focus-within { border-color: #00d4ff; }
+  .search-icon { color: #3a7a99; font-size: 0.75rem; letter-spacing: 2px; white-space: nowrap; }
+  .search-input { flex: 1; background: transparent; border: none; color: #c0d8e8; font-family: 'Share Tech Mono', monospace; font-size: 0.8rem; letter-spacing: 1px; outline: none; }
+  .search-input::placeholder { color: #3a7a99; }
+  .search-count { font-size: 0.65rem; color: #3a7a99; letter-spacing: 2px; white-space: nowrap; }
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(4,8,16,0.94); z-index: 1000; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: #060b10; border: 1px solid #0a3040; width: 90%; max-width: 860px; max-height: 85vh; display: flex; flex-direction: column; }
+  .modal-header { display: flex; align-items: center; padding: 16px 20px; border-bottom: 1px solid #0a3040; gap: 16px; }
+  .modal-num { font-size: 0.65rem; color: #3a7a99; min-width: 24px; }
+  .modal-title { flex: 1; font-size: 0.9rem; color: #00d4ff; letter-spacing: 1px; }
+  .modal-close { color: #3a7a99; cursor: pointer; font-size: 1.4rem; background: none; border: none; font-family: inherit; padding: 0; line-height: 1; }
+  .modal-close:hover { color: #ff4466; }
+  .modal-actions { display: flex; gap: 10px; padding: 12px 20px; border-bottom: 1px solid #0a3040; }
+  .modal-body { flex: 1; overflow-y: auto; }
+  .modal-body pre { background: #020508; color: #00d4ff; font-family: 'Share Tech Mono', monospace; font-size: 0.68rem; line-height: 1.6; padding: 16px 20px; margin: 0; white-space: pre; }
 </style>
 </head>
 <body>
@@ -48,8 +62,29 @@
     <div class="status-count" id="count-label">57 WORKFLOWS MAPEADOS</div>
   </div>
 </header>
+<div class="search-wrap">
+  <div class="search-box">
+    <span class="search-icon">// BUSCAR</span>
+    <input class="search-input" id="search" type="text" placeholder="FILTRAR WORKFLOWS..." autocomplete="off" oninput="filtrar()">
+    <span class="search-count" id="search-count"></span>
+  </div>
+</div>
 <div class="section-label">// DIRETÓRIO DE WORKFLOWS N8N &#8212; +58 SUPER FLUXOS</div>
 <div class="grid" id="grid"></div>
+<div class="modal-overlay" id="modal-overlay" onclick="fecharModal(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-num" id="modal-num"></span>
+      <span class="modal-title" id="modal-title"></span>
+      <button class="modal-close" onclick="closeModal()">&#10005;</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="modal-btn-copy" onclick="copiarModal()">[ COPIAR JSON ]</button>
+      <button class="btn" onclick="downloadModal()">[ DOWNLOAD .JSON ]</button>
+    </div>
+    <div class="modal-body"><pre id="modal-pre"></pre></div>
+  </div>
+</div>
 <footer>
   <span>// N8N_VAULT v2.0 :: +58 SUPER FLUXOS DE AUTOMAÇÃO</span>
   <span id="footer-count">57 WORKFLOWS CADASTRADOS</span>
@@ -59,6 +94,9 @@
 const _b64 = document.getElementById('wfdata').textContent.trim();
 const _bytes = Uint8Array.from(atob(_b64), function(c){return c.charCodeAt(0);});
 const workflows = JSON.parse(new TextDecoder().decode(_bytes));
+
+let currentIdx = -1;
+let filtered = workflows.slice();
 
 function escHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -70,39 +108,73 @@ function render() {
   const total = workflows.length;
   document.getElementById('count-label').textContent = total + ' WORKFLOWS MAPEADOS';
   document.getElementById('footer-count').textContent = total + ' WORKFLOWS CADASTRADOS';
-  workflows.forEach(function(wf, i) {
-    const num = String(i + 1).padStart(2, '0');
-    const jsonStr = JSON.stringify(wf.json, null, 2);
+  document.getElementById('search-count').textContent = filtered.length + ' / ' + total;
+  filtered.forEach(function(wf) {
+    const globalIdx = workflows.indexOf(wf);
+    const num = String(globalIdx + 1).padStart(2, '0');
     const card = document.createElement('div');
     card.className = 'card';
     card.innerHTML =
-      '<div class="card-row" onclick="toggle(' + i + ')">' +
+      '<div class="card-row" onclick="abrirModal(' + globalIdx + ')">' +
         '<span class="card-num">' + num + '</span>' +
         '<span class="card-name">' + escHtml(wf.name) + '</span>' +
         '<span class="card-arrow">&#8250;</span>' +
-      '</div>' +
-      '<div class="card-body">' +
-        '<div class="actions">' +
-          '<button class="btn" id="btn-' + i + '" onclick="copiar(event,' + i + ')">[ COPIAR JSON ]</button>' +
-        '</div>' +
-        '<pre>' + escHtml(jsonStr) + '</pre>' +
       '</div>';
     grid.appendChild(card);
   });
 }
 
-function toggle(i) {
-  document.querySelectorAll('.card')[i].classList.toggle('open');
+function filtrar() {
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  filtered = q ? workflows.filter(function(wf){ return wf.name.toLowerCase().includes(q); }) : workflows.slice();
+  render();
 }
 
-function copiar(e, i) {
-  e.stopPropagation();
-  navigator.clipboard.writeText(JSON.stringify(workflows[i].json, null, 2));
-  const btn = document.getElementById('btn-' + i);
+function abrirModal(i) {
+  currentIdx = i;
+  const wf = workflows[i];
+  const num = String(i + 1).padStart(2, '0');
+  document.getElementById('modal-num').textContent = num;
+  document.getElementById('modal-title').textContent = wf.name;
+  document.getElementById('modal-pre').textContent = JSON.stringify(wf.json, null, 2);
+  const btn = document.getElementById('modal-btn-copy');
+  btn.textContent = '[ COPIAR JSON ]';
+  btn.classList.remove('copied');
+  document.getElementById('modal-overlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function fecharModal(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function copiarModal() {
+  if (currentIdx < 0) return;
+  navigator.clipboard.writeText(JSON.stringify(workflows[currentIdx].json, null, 2));
+  const btn = document.getElementById('modal-btn-copy');
   btn.textContent = '[ COPIADO! ]';
   btn.classList.add('copied');
-  setTimeout(function() { btn.textContent = '[ COPIAR JSON ]'; btn.classList.remove('copied'); }, 2000);
+  setTimeout(function(){ btn.textContent = '[ COPIAR JSON ]'; btn.classList.remove('copied'); }, 2000);
 }
+
+function downloadModal() {
+  if (currentIdx < 0) return;
+  const wf = workflows[currentIdx];
+  const blob = new Blob([JSON.stringify(wf.json, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = wf.name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeModal(); });
 
 render();
 </script>
