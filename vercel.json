@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/n8n-vault-58-fluxos.html" }
+  ]
+}
